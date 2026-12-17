@@ -1,15 +1,25 @@
 /**
  * MY ACCOUNT — /account. Signed-in members only; anyone else is sent to
- * the Join page's sign-in form. The member's RUSH Code, their details, and sign out. The
- * dashboard (points, rank, rewards, the QR) is the rest of Phase 3.
+ * the Join page's sign-in form.
+ *
+ *   • the member's QR code (Phase 3, Milestone 1): their scan link,
+ *     `/r/<code>`, drawn on the server as an SVG; Download, Share and Copy
+ *     link under it, and their RUSH Code
+ *   • their points and invites: joined (confirmed, paid) and waiting
+ *     (signed up, not confirmed yet)
+ *   • their details, and sign out
+ *
+ * Rank, the leaderboard and rewards are the rest of Phase 3.
  */
 
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import Nav from "@/components/ui/Nav";
 import AccountShell from "@/components/account/AccountShell";
-import { CopyCode, SignOutButton } from "@/components/account/AccountActions";
-import { currentMember } from "@/lib/auth/session";
+import { QrActions, SignOutButton } from "@/components/account/AccountActions";
+import { currentMember, pageOrigin } from "@/lib/auth/session";
+import { qrSvg, referralLink } from "@/lib/referrals/qr";
+import { referralStats, type ReferralStats } from "@/lib/referrals/store";
 import { accountCopy } from "@/data/account";
 import styles from "@/components/account/Account.module.css";
 
@@ -33,6 +43,16 @@ export default async function AccountPage({ searchParams }: PageProps<"/account"
   const firstName = member.name.split(/\s+/)[0] || member.name;
   const notice = "welcome" in params ? c.welcome : "reset" in params ? c.resetDone : "";
 
+  const link = referralLink(await pageOrigin(), member.rushCode);
+  const svg = await qrSvg(link);
+  let stats: ReferralStats | null = null;
+  try {
+    stats = await referralStats(member.id);
+  } catch (error) {
+    // The figures are a bonus: the QR still works without them.
+    console.error("[account] referral stats failed:", (error as Error).message);
+  }
+
   return (
     <>
       <Nav />
@@ -46,14 +66,49 @@ export default async function AccountPage({ searchParams }: PageProps<"/account"
 
           <section className={styles.code} aria-labelledby="rush-code-label">
             <p id="rush-code-label" className={styles.codeLabel}>
-              {c.codeLabel}
+              {c.qr.label}
             </p>
+
+            {/* The QR, framed like the merch's "Scan to join" art: red
+                corner brackets round a white tile (scanners need the
+                contrast and the quiet border). */}
+            <figure className={styles.qr}>
+              <div className={styles.qrFrame}>
+                <span className={styles.qrCorners} aria-hidden="true" />
+                <div
+                  className={styles.qrTile}
+                  role="img"
+                  aria-label={c.qr.alt}
+                  // Our own SVG, drawn by the `qrcode` package from the
+                  // member's link — no visitor input in it.
+                  dangerouslySetInnerHTML={{ __html: svg }}
+                />
+              </div>
+              <figcaption className={styles.qrScan}>{c.qr.scan}</figcaption>
+            </figure>
+
             <strong className={styles.codeValue}>{member.rushCode}</strong>
             <p className={styles.codeHelp}>{c.codeHelp}</p>
-            <div className={styles.codeActions}>
-              <CopyCode code={member.rushCode} />
-            </div>
+            <QrActions link={link} code={member.rushCode} />
           </section>
+
+          {stats && (
+            <section className={styles.stats} aria-label={c.stats.label}>
+              <div className={styles.stat}>
+                <strong className={styles.statValue}>{stats.points}</strong>
+                <span className={styles.statLabel}>{c.stats.points}</span>
+              </div>
+              <div className={styles.stat}>
+                <strong className={styles.statValue}>{stats.credited}</strong>
+                <span className={styles.statLabel}>{c.stats.joined}</span>
+              </div>
+              <div className={styles.stat}>
+                <strong className={styles.statValue}>{stats.pending}</strong>
+                <span className={styles.statLabel}>{c.stats.waiting}</span>
+              </div>
+              {stats.pending > 0 && <p className={styles.statsHelp}>{c.stats.waitingHelp}</p>}
+            </section>
+          )}
 
           <dl className={styles.details}>
             <div className={styles.detail}>

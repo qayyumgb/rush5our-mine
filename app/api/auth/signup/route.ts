@@ -8,13 +8,20 @@
  *   4. the member is created unverified, with a hashed password and a new
  *      RUSH Code, and a verification link is emailed
  *   5. the business inbox gets the usual sign-up notification
+ *   6. if they came through a member's QR or link (the form's `ref`, else
+ *      the `r5_ref` cookie the scan left), the referral is recorded —
+ *      pending until this new member confirms their email, when the
+ *      inviter's point is paid (Phase 3, Milestone 1; lib/referrals)
  *
  * The member can't sign in until they've clicked the link (the plan's
  * anti-fraud rule, 3.1). The answer is the same whether or not the email
  * went out: the sign-in page can send it again.
  */
 
+import { cookies } from "next/headers";
 import { HONEYPOT_FIELD } from "@/lib/contact/validation";
+import { REF_COOKIE, emailKey } from "@/lib/referrals/rules";
+import { networkHash, recordReferral } from "@/lib/referrals/store";
 import { hashPassword } from "@/lib/auth/crypto";
 import { verifyEmailMessage } from "@/lib/auth/emails";
 import { failure, json, readRequest, sendMail } from "@/lib/auth/route";
@@ -48,12 +55,15 @@ export async function POST(request: Request) {
       return json({ ok: false, error: "Please check the highlighted fields.", fields: taken }, 409);
     }
 
+    const ipHash = networkHash(request);
     const created = await createMember({
       name: values.name,
       email: values.email,
       username: values.username,
       passwordHash: await hashPassword(values.password),
       updates: values.updates,
+      emailKey: emailKey(values.email),
+      signupIpHash: ipHash,
     });
     if (!created.ok) {
       // Someone took it between the check and the insert.
@@ -63,6 +73,20 @@ export async function POST(request: Request) {
     }
 
     const { member } = created;
+
+    // Came through someone's QR or link? Recorded now, paid on confirmation.
+    // Never allowed to fail the sign-up itself.
+    const jar = await cookies();
+    const ref = payload.ref ?? jar.get(REF_COOKIE)?.value;
+    if (ref) {
+      try {
+        await recordReferral({ code: ref, referred: { id: member.id, email: member.email, ipHash } });
+      } catch (error) {
+        console.error("[signup] referral not recorded:", (error as Error).message);
+      }
+      jar.delete(REF_COOKIE);
+    }
+
     const token = await issueToken(member.id, "verify-email");
     const link = `${siteOrigin(request)}/api/auth/verify?token=${encodeURIComponent(token)}`;
     await sendMail("signup", (from) => verifyEmailMessage(member, link, from));

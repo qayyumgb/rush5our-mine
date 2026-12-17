@@ -182,6 +182,30 @@
 
 /* Lead cap bottom 421 -> panel 448. Children are placed from the padding
    box, 1 inside the edge. */
+/* "@username invited you." — above the form when the visitor came through
+   a member's QR or link (Phase 3, Milestone 1). Lined up with the panel. */
+.invited {
+  margin: calc(26 * var(--k)) 0 0 calc(59 * var(--k));
+  width: calc(907 * var(--k));
+  padding: max(10px, calc(16 * var(--k))) max(12px, calc(22 * var(--k)));
+  border-left: max(2px, calc(4 * var(--k))) solid var(--red);
+  border-radius: 0 calc(10 * var(--k)) calc(10 * var(--k)) 0;
+  background: linear-gradient(90deg, rgba(var(--red-rgb), 0.16), rgba(var(--red-rgb), 0.03));
+  font-size: max(13px, calc(24 * var(--k)));
+  line-height: 1.4;
+  color: #d8d8d8;
+  text-align: left;
+}
+
+.invitedName {
+  font-weight: 600;
+  color: #fff;
+}
+
+.invited + .panel {
+  margin-top: calc(16 * var(--k));
+}
+
 .panel {
   position: relative;
   margin: calc(30 * var(--k)) 0 0 calc(59 * var(--k));

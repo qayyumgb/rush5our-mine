@@ -114,12 +114,14 @@ class SubmitError extends Error {
  * (visitor-safe) message otherwise, or a plain error if the request never
  * got an answer.
  */
-async function submitSignup(values: Values, accountFields: boolean, honeypot: string): Promise<void> {
+async function submitSignup(values: Values, accountFields: boolean, honeypot: string, ref: string): Promise<void> {
   const body = accountFields ? normalizeSignUp(values) : normalizeSubscribe(values);
   const res = await fetch(accountFields ? "/api/auth/signup" : "/api/subscribe", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ ...body, [HONEYPOT_FIELD]: honeypot }),
+    // `ref`: the inviter's code, when the visitor came through a member's QR
+    // or link (Phase 3, Milestone 1). The server checks it.
+    body: JSON.stringify({ ...body, ...(accountFields && ref ? { ref } : {}), [HONEYPOT_FIELD]: honeypot }),
   });
 
   let data: ServerAnswer | null = null;
@@ -155,6 +157,10 @@ export function JoinSignup() {
   const [resetToken, setResetToken] = useState("");
   const [notice, setNotice] = useState<JoinNotice | null>(null);
   const [member, setMember] = useState<{ name: string; rushCode: string } | null>(null);
+  /** A member's code from a QR or shared link (/join?ref=…), and its
+      owner's username for the "invited you" line. */
+  const [refCode, setRefCode] = useState("");
+  const [inviter, setInviter] = useState("");
 
   // Once loaded: the face asked for in the address, then whether someone's
   // already signed in (which wins).
@@ -169,6 +175,18 @@ export function JoinSignup() {
         setResetToken(token);
         setMode("reset");
         return;
+      }
+      const ref = params.get("ref");
+      if (ref && ref.length <= 20) {
+        setRefCode(ref);
+        fetch(`/api/referral/${encodeURIComponent(ref)}`, { cache: "no-store" })
+          .then((res) => res.json() as Promise<{ inviter: string | null }>)
+          .then((data) => {
+            if (!cancelled && data.inviter) setInviter(data.inviter);
+          })
+          .catch(() => {
+            // No name: the form works the same without the line.
+          });
       }
       const asked = params.get("notice");
       const known = asked && asked in joinSignup.signInMode.notices ? (asked as JoinNotice) : null;
@@ -310,7 +328,7 @@ export function JoinSignup() {
     setStatus("sending");
     setFailure("");
     try {
-      await submitSignup(values, joinSignup.accountFields, honeypot);
+      await submitSignup(values, joinSignup.accountFields, honeypot, refCode);
       setSentTo(values.email.trim());
       setResend("idle");
       setStatus("sent");
@@ -455,6 +473,14 @@ export function JoinSignup() {
             {mode === "member" ? c.memberMode.lead : face.lead}
           </p>
         </div>
+
+        {/* ---------------- Invited by (a member's QR or link) ---------------- */}
+        {mode === "signup" && inviter && status !== "sent" && (
+          <p className={`${styles.invited} f-sans`} role="status">
+            <span className={styles.invitedName}>{c.invited.lead.replace("{username}", `@${inviter}`)}</span>{" "}
+            {c.invited.tail}
+          </p>
+        )}
 
         {/* ---------------- Form ---------------- */}
         <form

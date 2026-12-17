@@ -63,12 +63,17 @@ export async function createMember(input: {
   username: string;
   passwordHash: string;
   updates: boolean;
+  /** For the referral checks (lib/referrals): the address as one inbox sees
+      it, and a keyed hash of the network the account was made from. */
+  emailKey: string;
+  signupIpHash: string | null;
 }): Promise<CreateResult> {
   for (let attempt = 0; attempt < 5; attempt++) {
     try {
       const [row] = await db()<MemberRow[]>`
-        insert into users (name, email, username, password_hash, rush_code, updates)
-        values (${input.name}, ${input.email}, ${input.username}, ${input.passwordHash}, ${newRushCode()}, ${input.updates})
+        insert into users (name, email, username, password_hash, rush_code, updates, email_key, signup_ip_hash)
+        values (${input.name}, ${input.email}, ${input.username}, ${input.passwordHash}, ${newRushCode()}, ${input.updates},
+                ${input.emailKey}, ${input.signupIpHash})
         returning id, name, email, username, rush_code, updates, email_verified_at, created_at`;
       return { ok: true, member: toMember(row) };
     } catch (error) {

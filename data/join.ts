@@ -164,6 +164,9 @@ export interface JoinSignupContent {
   createBrand: string;
   createTail: string;
   lead: string;
+  /** Shown above the form when the visitor came through a member's QR or
+      link (Phase 3, Milestone 1). "{username}" is the inviter. */
+  invited: { lead: string; tail: string };
   fields: { name: string; email: string; username: string; password: string };
   /**
    * On: the form creates an account (Username and Password shown, posted
@@ -261,6 +264,7 @@ export const joinSignup: JoinSignupContent = {
   createBrand: "RUSH 5OUR",
   createTail: "account",
   lead: "It’s free. Join the movement and stay connected to what’s next.",
+  invited: { lead: "{username} invited you.", tail: "Join the movement — it’s free." },
   fields: { name: "Full Name", email: "Email Address", username: "Username", password: "Password" },
   accountFields: true,
   updatesLabel: "Send me updates about hunts, drops & opportunities.",
